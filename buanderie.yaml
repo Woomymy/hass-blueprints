@@ -1,0 +1,146 @@
+---
+blueprint:
+  name: Notifications buanderie
+  description: >
+    Envoie une notification quand une machine à laver ou un séchoir a fini son cycle
+  
+  domain: automation
+  input:
+    power_sensor:
+      name: Capteur de puissance connecté à l'appareil
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    power_switch:
+      name: Interrupteur connecté à l'appareil
+      selector:
+        entity:
+          filter:
+            - domain: switch
+    cycle_start_power:
+      name: Seuil de démarrage
+      description: >
+        La consommation (en W) que l'appareil doit dépasser pour que l'appareil soit considéré comme en fonctionnement
+      default: 5
+      selector:
+        number:
+          min: 0.5
+          max: 50
+          step: 0.5
+          unit_of_measurement: W
+    cycle_start_duration:
+      name: Délai de démarrage
+      description: >
+        La durée pendant laquelle la puissance consomée par l'appareil doit dépasser le seuil fixé pour être considéré comme en fonctionnement
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 10
+          step: 1
+          unit_of_measurement: minutes
+    cycle_end_power:
+      name: Seuil de fin de cycle
+      description: >
+        La puissance maximale (en W) consomée par l'appareil en veille (après le cycle)
+      default: 1.5
+      selector:
+        number:
+          min: 1
+          max: 20
+          step: 0.5
+          unit_of_measurement: W
+    cycle_end_duration:
+      name: Délai de veille
+      description: >
+        La durée pendant laquelle la puissance de l'appareil doit être inférieure au seuil de fin de cycle pour que l'appareil soit considéré comme en veille
+      default: 2
+      selector:
+        number:
+          min: 0
+          max: 10
+          step: 0.5
+          unit_of_measurement: minutes
+    notify_targets:
+      name: Cibles à notifier
+      description: >
+        Cibles à notifier quand l'appareil a fini son cycle
+      default: []
+      selector:
+        entity:
+          domain: notify
+          multiple: true
+    notify_title:
+      name: Titre de la notification de fin de cycle
+      default: Buanderie
+      selector:
+        text:
+    notify_body:
+      name: Corps de la notification de fin de cycle
+      default: Machine à laver terminée
+      selector:
+        text:
+    notify_channel:
+      name: Canal de la notification de fin de cycle
+      default: buanderie
+      selector:
+        text:
+    notify_action_text:
+      name: Texte de l'action de fin de cycle
+      default: Eteindre la machine
+      selector:
+        text:
+    notify_icon:
+      name: Icon de l'action
+      default: "mdi:washing-machine"
+      selector:
+        icon:
+
+mode: single
+
+variables:
+  power_sensor: !input power_sensor
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input cycle_start_power
+    for:
+      hours: 0
+      minutes: !input cycle_start_duration
+      seconds: 0
+
+actions:
+  - wait_for_trigger:
+    - trigger: numeric_state
+      entity_id: !input power_sensor
+      below: !input cycle_end_power
+      for:
+        hours: 0
+        minutes: !input cycle_end_duration
+        seconds: 0
+  - repeat:
+      for_each: !input notify_targets
+      sequence:
+        - service: "{{ repeat.item }}"
+          data:
+            title: !input notify_title
+            message: !input notify_body
+            data:
+              actions:
+                - action: "MACHINE_OFF_{{ power_sensor }}"
+                  title: !input notify_action_text
+                  icon: !input notify_icon
+                  channel: !input notify_channel
+  - wait_for_trigger:
+    - trigger: event
+      event_type: mobile_app_notification_action
+      event_data:
+        action: "MACHINE_OFF_{{ power_sensor }}"
+    timeout: "01:00:00"
+    continue_on_timeout: false
+  - action: switch.turn_off
+    target:
+      entity_id: !input power_switch
