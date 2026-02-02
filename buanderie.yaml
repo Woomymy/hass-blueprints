@@ -98,7 +98,7 @@ blueprint:
       selector:
         icon:
 
-mode: single
+mode: restart
 
 variables:
   power_sensor: !input power_sensor
@@ -141,6 +141,12 @@ actions:
         action: "MACHINE_OFF_{{ power_sensor }}"
     timeout: "01:00:00"
     continue_on_timeout: false
-  - action: switch.turn_off
-    target:
-      entity_id: !input power_switch
+  - choose:
+    - conditions:
+        condition: numeric_state
+        entity_id: !input power_sensor
+        above: !input cycle_start_power
+      sequence:
+        - action: switch.turn_off
+          target:
+            entity_id: !input power_switch
